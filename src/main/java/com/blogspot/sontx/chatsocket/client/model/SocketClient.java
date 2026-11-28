@@ -1,18 +1,21 @@
 package com.blogspot.sontx.chatsocket.client.model;
 
+import com.blogspot.sontx.chatsocket.client.ClientSettings;
 import com.blogspot.sontx.chatsocket.client.event.*;
 import com.blogspot.sontx.chatsocket.client.model.handler.ResponseHandler;
 import com.blogspot.sontx.chatsocket.client.model.handler.ResponseHandlerFactory;
 import com.blogspot.sontx.chatsocket.lib.bean.*;
 import com.blogspot.sontx.chatsocket.lib.bo.DefaultObjectTransmission;
+import com.blogspot.sontx.chatsocket.lib.bo.JsonObjectAdapter;
 import com.blogspot.sontx.chatsocket.lib.bo.ObjectTransmission;
-import com.blogspot.sontx.chatsocket.lib.bo.SerializableObjectAdapter;
 import com.blogspot.sontx.chatsocket.lib.bo.SocketByteTransmission;
 import com.blogspot.sontx.chatsocket.lib.service.BackgroundService;
 import com.blogspot.sontx.chatsocket.lib.utils.StreamUtils;
+import com.blogspot.sontx.chatsocket.lib.utils.TlsSupport;
 import com.google.common.eventbus.Subscribe;
 import lombok.extern.log4j.Log4j;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.Socket;
 
@@ -61,14 +64,21 @@ public class SocketClient extends BackgroundService implements Client {
 
     private void connect() throws IOException {
         StreamUtils.tryCloseStream(transmission);
-        Socket socket = new Socket(serverIp, serverPort);
-        transmission = new DefaultObjectTransmission(new SerializableObjectAdapter(), new SocketByteTransmission(socket));
+
+        ClientSettings settings = getSetting(ClientSettings.class);
+        Socket socket = TlsSupport.connect(serverIp, serverPort, new File(settings.getTrustStoreFile()));
+
+        transmission = new DefaultObjectTransmission(new JsonObjectAdapter(), new SocketByteTransmission(socket));
         post(new ConnectedToServerEvent());
     }
 
     private void waitForIncommingMessages() throws Exception {
         while (!closing) {
             Object receivedMessage = transmission.receiveObject();
+            if (receivedMessage == null) {
+                // The peer closed the connection: stop waiting instead of spinning on a dead stream.
+                break;
+            }
             if (receivedMessage instanceof Response) {
                 handleResponse((Response) receivedMessage);
             }

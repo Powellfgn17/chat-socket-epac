@@ -54,7 +54,7 @@ class FriendListWindow extends AbstractJavaFxWindow implements FriendListView {
 
     @Override
     public void setFriendList(List<Profile> friendProfileList) {
-        friends.addAll(friendProfileList);
+        friends.setAll(friendProfileList);
     }
 
     @Override
@@ -70,7 +70,7 @@ class FriendListWindow extends AbstractJavaFxWindow implements FriendListView {
     public void updateFriend(Profile friendInfo) {
         Optional<Profile> matchedFriend = friends
                 .stream()
-                .filter(accountInfo -> accountInfo.getId() == friendInfo.getId())
+                .filter(accountInfo -> accountInfo.getId().equals(friendInfo.getId()))
                 .findFirst();
 
         matchedFriend.ifPresent(accountInfo -> friends.set(friends.indexOf(accountInfo), friendInfo));

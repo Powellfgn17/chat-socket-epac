@@ -1,11 +1,13 @@
 package com.blogspot.sontx.chatsocket.server.view.javafx;
 
+import com.blogspot.sontx.chatsocket.lib.thread.JavaFxThreadInvoker;
+import com.blogspot.sontx.chatsocket.lib.thread.ThreadInvoker;
 import com.blogspot.sontx.chatsocket.lib.view.AbstractViewFactory;
 import com.blogspot.sontx.chatsocket.server.view.LogView;
 import com.blogspot.sontx.chatsocket.server.view.MainView;
-import com.sun.javafx.application.PlatformImpl;
 
 public class JavaFxViewFactory extends AbstractViewFactory {
+    private final ThreadInvoker threadInvoker = new JavaFxThreadInvoker();
     private MainWindow mainWindow;
 
     public JavaFxViewFactory() {
@@ -15,7 +17,7 @@ public class JavaFxViewFactory extends AbstractViewFactory {
 
     private MainWindow createMainWindowIfNecessary() {
         if (mainWindow == null) {
-            PlatformImpl.runAndWait(() -> mainWindow = new MainWindow());
+            threadInvoker.invokeAndWait(() -> mainWindow = new MainWindow());
         }
         return mainWindow;
     }

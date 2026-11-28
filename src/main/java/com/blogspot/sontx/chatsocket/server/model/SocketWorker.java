@@ -2,16 +2,18 @@ package com.blogspot.sontx.chatsocket.server.model;
 
 import com.blogspot.sontx.chatsocket.lib.bean.*;
 import com.blogspot.sontx.chatsocket.lib.bo.DefaultObjectTransmission;
-import com.blogspot.sontx.chatsocket.lib.bo.SerializableObjectAdapter;
+import com.blogspot.sontx.chatsocket.lib.bo.JsonObjectAdapter;
 import com.blogspot.sontx.chatsocket.lib.bo.SocketByteTransmission;
 import com.blogspot.sontx.chatsocket.lib.service.BackgroundService;
 import com.blogspot.sontx.chatsocket.lib.utils.StreamUtils;
 import com.blogspot.sontx.chatsocket.server.event.*;
+import com.blogspot.sontx.chatsocket.server.model.auth.Authenticator;
 import com.google.common.eventbus.Subscribe;
 import lombok.extern.log4j.Log4j;
 
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 
 /**
  * Default implementation of {@link Worker} based on {@link Socket}.
@@ -19,30 +21,108 @@ import java.net.Socket;
  */
 @Log4j
 public class SocketWorker extends BackgroundService implements Worker {
+    /**
+     * Maximum time a connection may stay unauthenticated, so a silent peer can not hold a
+     * server thread forever. Overridable with {@code -Dchatsocket.auth.timeoutMs}. It has to
+     * cover the time a user needs to type his credentials on the login screen.
+     */
+    private static final int DEFAULT_AUTHENTICATION_TIMEOUT_MS = 120_000;
+
     private final DefaultObjectTransmission objectTransmission;
+    private final Socket socket;
     private final int sessionId;
+    private final Authenticator authenticator;
     private final Object lock = new Object();
     private Profile account;
     private volatile boolean closing;
     private volatile boolean alreadyShutdown;
 
-    SocketWorker(Socket socket, int sessionId) throws IOException {
+    SocketWorker(Socket socket, int sessionId, Authenticator authenticator) throws IOException {
         objectTransmission = new DefaultObjectTransmission(
-                new SerializableObjectAdapter(),
+                new JsonObjectAdapter(),
                 new SocketByteTransmission(socket));
+        this.socket = socket;
         this.sessionId = sessionId;
+        this.authenticator = authenticator;
     }
 
     @Override
     public void run() {
         try {
-
-            waitForRequests();
+            if (authenticate())
+                waitForRequests();
         } catch (Exception e) {
             if (!closing)
                 log.error("Error while running worker", e);
         } finally {
             shutdownWorker();
+        }
+    }
+
+    /**
+     * Authenticates the connection before any application request is read.
+     *
+     * <p>Only login and register frames are accepted while the connection is unauthenticated.
+     * Any other request closes the connection instead of being dispatched to the business
+     * handlers, so unauthenticated peers can never reach them.</p>
+     *
+     * <p>The whole phase is bounded by {@link #DEFAULT_AUTHENTICATION_TIMEOUT_MS}: a client that
+     * connects and then stays silent is disconnected instead of holding a server thread. Once
+     * the connection is authenticated the read timeout is removed, so idle users are not
+     * disconnected while chatting.</p>
+     *
+     * @return {@code true} once the connection is authenticated
+     */
+    private boolean authenticate() throws IOException {
+        long deadline = System.currentTimeMillis() + authenticationTimeoutMs();
+        try {
+            while (!closing) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) {
+                    log.warn("Authentication was not completed in time, closing the connection");
+                    return false;
+                }
+                socket.setSoTimeout((int) remaining);
+
+                Object receivedObject = objectTransmission.receiveObject();
+                if (receivedObject == null)
+                    return false;
+
+                if (!(receivedObject instanceof Request)) {
+                    response(Authenticator.failure("Authentication required", null));
+                    return false;
+                }
+
+                Request request = (Request) receivedObject;
+                if (!Authenticator.isAuthenticationRequest(request)) {
+                    // Answer with the refused code so the client can tell which request failed.
+                    response(Authenticator.failure("Authentication required", request.getCode()));
+                    return false;
+                }
+                Response result = authenticator.authenticate(request, this);
+                response(result);
+
+                if (result.getCode() == ResponseCode.OK && request.getCode() == RequestCode.Login)
+                    return true;
+            }
+            return false;
+        } catch (SocketTimeoutException e) {
+            log.warn("Authentication was not completed in time, closing the connection");
+            return false;
+        } finally {
+            clearReadTimeout();
+        }
+    }
+
+    private static int authenticationTimeoutMs() {
+        return Integer.getInteger("chatsocket.auth.timeoutMs", DEFAULT_AUTHENTICATION_TIMEOUT_MS);
+    }
+
+    private void clearReadTimeout() {
+        try {
+            socket.setSoTimeout(0);
+        } catch (IOException ignored) {
+            // The connection is already gone.
         }
     }
 

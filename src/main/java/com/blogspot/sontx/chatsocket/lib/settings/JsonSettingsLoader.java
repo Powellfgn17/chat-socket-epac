@@ -2,6 +2,7 @@ package com.blogspot.sontx.chatsocket.lib.settings;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.TreeNode;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -22,7 +23,9 @@ public final class JsonSettingsLoader implements SettingsLoader {
     private SettingsFile settingsFile;
     private boolean loadedFromFile = false;
     private final String fileName;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    /** Settings written by an older version must still load: unknown fields are ignored. */
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
     public JsonSettingsLoader(String fileName) {
         this.fileName = fileName;

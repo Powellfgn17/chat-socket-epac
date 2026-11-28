@@ -21,14 +21,10 @@ public class RequestHandlerFactory {
                 return new AccountInfoRequestHandler().build(platform);
             case ChatMessage:
                 return new ChatMessageRequestHandler().build(platform);
-            case Login:
-                return new LoginRequestHandler(accountManager).build(platform);
             case UpdatePassword:
                 return new PasswordRequestHandler(accountManager).build(platform);
             case UpdateProfile:
                 return new UpdateProfileRequestHandler(accountManager).build(platform);
-            case Register:
-                return new RegisterRequestHandler(accountManager).build(platform);
             default:
                 return new DoNothingRequestHandler().build(platform);
         }

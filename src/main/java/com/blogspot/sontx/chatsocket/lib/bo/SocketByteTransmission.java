@@ -25,12 +25,15 @@ public class SocketByteTransmission implements ByteTransmission {
         return socket;
     }
 
+    /**
+     * Closes both streams and the socket. Each step is attempted even when a previous one fails:
+     * on a TLS socket {@code shutdownInput()} throws when the peer did not send {@code close_notify}
+     * yet, and stopping there would leave the socket open for the other side.
+     */
     @Override
-    public void close() throws IOException {
-        socket.shutdownInput();
-        socket.shutdownOutput();
-        StreamUtils.tryCloseStream(in);
+    public void close() {
         StreamUtils.tryCloseStream(out);
+        StreamUtils.tryCloseStream(in);
         StreamUtils.tryCloseStream(socket);
     }
 

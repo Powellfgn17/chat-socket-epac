@@ -7,6 +7,7 @@ import com.blogspot.sontx.chatsocket.lib.platform.Platform;
 import com.blogspot.sontx.chatsocket.lib.service.event.ShowMessageBoxEvent;
 import com.blogspot.sontx.chatsocket.lib.service.message.MessageType;
 import com.blogspot.sontx.chatsocket.lib.utils.StreamUtils;
+import com.blogspot.sontx.chatsocket.lib.utils.TlsSupport;
 import com.blogspot.sontx.chatsocket.server.event.ServerStatusChangedEvent;
 import com.blogspot.sontx.chatsocket.server.event.StartServerEvent;
 import com.blogspot.sontx.chatsocket.server.event.StopServerEvent;
@@ -16,6 +17,7 @@ import com.blogspot.sontx.chatsocket.server.model.SocketServer;
 import com.blogspot.sontx.chatsocket.server.model.account.AccountManager;
 import com.blogspot.sontx.chatsocket.server.model.account.AccountManagerImpl;
 import com.blogspot.sontx.chatsocket.server.model.account.JsonAccountStorage;
+import com.blogspot.sontx.chatsocket.server.model.auth.Authenticator;
 import com.blogspot.sontx.chatsocket.server.model.handler.RequestHandlerFactory;
 import com.blogspot.sontx.chatsocket.server.presenter.MainPresenter;
 import com.blogspot.sontx.chatsocket.server.view.LogView;
@@ -23,20 +25,23 @@ import com.blogspot.sontx.chatsocket.server.view.MainView;
 import com.google.common.eventbus.Subscribe;
 import lombok.extern.log4j.Log4j;
 
+import javax.net.ssl.SSLContext;
+import java.io.File;
 import java.io.IOException;
 
 /**
  * Default implementation of {@link AppServer} that uses:
  * <pre>
- * Connection: tcp socket.
+ * Connection: tls socket.
  * Store: json file.
- * Serialization: basic java {@link java.io.Serializable} feature.
+ * Serialization: json.
  * Components communication: guava.
  * </pre>
  */
 @Log4j
 public class AppServerImpl extends Component implements AppServer {
     private AccountManager accountManager;
+    private Authenticator authenticator;
     private RequestRouter requestRouter;
     private Server server;
 
@@ -50,7 +55,15 @@ public class AppServerImpl extends Component implements AppServer {
 
     private void initializeComponents() {
         initializeAccountManager();
+        initializeAuthenticator();
         initializeRequestRouter();
+    }
+
+    private void initializeAuthenticator() {
+        if (accountManager != null) {
+            authenticator = new Authenticator(accountManager);
+            authenticator.setPlatform(getPlatform());
+        }
     }
 
     private void initializeAccountManager() {
@@ -84,12 +97,16 @@ public class AppServerImpl extends Component implements AppServer {
             startServer(event.getIp(), event.getPort());
             post(new ServerStatusChangedEvent(true));
         } catch (IOException e) {
-            log.error("Error while staring server", e);
+            log.error("Error while starting server", e);
+            post(new ShowMessageBoxEvent(e.getMessage(), AppConfig.getDefault().getAppName(), MessageType.Error));
         }
     }
 
     private void startServer(String listenOnIp, int port) throws IOException {
-        server = new SocketServer(port, listenOnIp, 100).build(getPlatform());
+        ServerSettings settings = getSetting(ServerSettings.class);
+        SSLContext tlsContext = TlsSupport.serverContext(new File(settings.getKeyStoreFile()));
+
+        server = new SocketServer(port, listenOnIp, 100, tlsContext, authenticator).build(getPlatform());
         server.start();
 
         if (requestRouter != null) {

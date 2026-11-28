@@ -18,8 +18,8 @@ import com.google.common.eventbus.Subscribe;
 /**
  * Default implementation of {@link AppClient} that uses:
  * <pre>
- * Connection: tcp socket.
- * Serialization: basic java {@link java.io.Serializable} feature.
+ * Connection: tls socket.
+ * Serialization: json.
  * Components communication: guava.
  * </pre>
  */
@@ -93,9 +93,15 @@ public class AppClientImpl extends Component implements AppClient {
         friendListPresenter.setMyProfile(userProfile);
     }
 
+    /**
+     * Opens the chat window before the caller returns. A message that arrives for a chat which is
+     * not open yet is posted right after {@link OpenChatEvent}: waiting here guarantees that the
+     * presenter is already listening when that first message is dispatched, instead of opening an
+     * empty window and dropping it.
+     */
     @Subscribe
     public void onOpenChat(OpenChatEvent event) {
-        runOnUiThread(() -> startPresenter(new ChatPresenter(create(ChatView.class), event.getChatWith())), false);
+        runOnUiThread(() -> startPresenter(new ChatPresenter(create(ChatView.class), event.getChatWith())));
     }
 
     @Subscribe

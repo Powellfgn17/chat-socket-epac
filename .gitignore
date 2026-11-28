@@ -125,4 +125,11 @@ buildNumber.properties
 # End of https://www.gitignore.io/api/java,maven,intellij
 
 /logs/
+# Log file created by an old Windows-style path (kept out if it reappears)
+logs\\app.log
 *.json
+# LibreOffice/PowerPoint lock files
+.~lock.*#
+# TLS stores generated at runtime (server keystore, client truststore)
+*.p12
+*.pass

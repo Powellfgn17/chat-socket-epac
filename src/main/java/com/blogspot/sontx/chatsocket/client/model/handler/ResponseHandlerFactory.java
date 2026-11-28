@@ -14,6 +14,9 @@ public class ResponseHandlerFactory {
     }
 
     public ResponseHandler create(RequestCode requestCode) {
+        if (requestCode == null) {
+            return new DoNothingResponseHandler().build(platform);
+        }
         switch (requestCode) {
             case FriendList:
                 return new FriendListResponseHandler().build(platform);

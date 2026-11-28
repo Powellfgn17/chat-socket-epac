@@ -4,9 +4,11 @@ import com.blogspot.sontx.chatsocket.lib.service.BackgroundService;
 import com.blogspot.sontx.chatsocket.lib.utils.StreamUtils;
 import com.blogspot.sontx.chatsocket.server.event.ShutdownServerEvent;
 import com.blogspot.sontx.chatsocket.server.event.ShutdownWorkerEvent;
+import com.blogspot.sontx.chatsocket.server.model.auth.Authenticator;
 import com.google.common.eventbus.Subscribe;
 import lombok.extern.log4j.Log4j;
 
+import javax.net.ssl.SSLContext;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -14,7 +16,7 @@ import java.net.Socket;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Default implementation of {@link Server} based on {@link Socket}.
+ * Default implementation of {@link Server} based on a TLS {@link Socket}.
  * Each {@link SocketServer} will be started in a separated thread.
  */
 @Log4j
@@ -23,12 +25,15 @@ public class SocketServer extends BackgroundService implements Server {
 
     private final ServerSocket serverSocket;
     private final int sessionId;
+    private final Authenticator authenticator;
 
     private volatile boolean closing;
     private volatile boolean alreadyShutdown;
 
-    public SocketServer(int port, String address, int maxConnection) throws IOException {
-        serverSocket = new ServerSocket(port, maxConnection, InetAddress.getByName(address));
+    public SocketServer(int port, String address, int maxConnection, SSLContext tlsContext, Authenticator authenticator) throws IOException {
+        serverSocket = tlsContext.getServerSocketFactory()
+                .createServerSocket(port, maxConnection, InetAddress.getByName(address));
+        this.authenticator = authenticator;
         sessionId = freeId.incrementAndGet();
         log.debug("Server session is " + sessionId);
     }
@@ -72,7 +77,7 @@ public class SocketServer extends BackgroundService implements Server {
 
     private void startWorker(Socket socket) {
         try {
-            Worker worker = new SocketWorker(socket, sessionId).build(getPlatform());
+            Worker worker = new SocketWorker(socket, sessionId, authenticator).build(getPlatform());
             worker.start();
             log.debug("Start new worker");
         } catch (IOException e) {
