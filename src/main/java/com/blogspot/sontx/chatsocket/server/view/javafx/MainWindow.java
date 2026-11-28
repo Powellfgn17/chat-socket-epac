@@ -42,17 +42,23 @@ class MainWindow extends AbstractJavaFxWindow implements MainView, LogView {
         addressDialog.show();
     }
 
+    /**
+     * Appends a line to the log panel. Log4j calls this from any thread, so the update is handed
+     * over to the JavaFX thread: touching a TextArea from elsewhere breaks its layout.
+     */
     @Override
-    public synchronized void appendLog(String message) {
-        if (StringUtils.isEmpty(logTextArea.getText()))
-            logTextArea.setText(message);
-        else
-            logTextArea.appendText(System.lineSeparator() + message);
+    public void appendLog(String message) {
+        runOnUiThread(() -> {
+            if (StringUtils.isEmpty(logTextArea.getText()))
+                logTextArea.setText(message);
+            else
+                logTextArea.appendText(System.lineSeparator() + message);
+        });
     }
 
     @Override
     public void clearLog() {
-        logTextArea.clear();
+        runOnUiThread(() -> logTextArea.clear());
     }
 
     @Override

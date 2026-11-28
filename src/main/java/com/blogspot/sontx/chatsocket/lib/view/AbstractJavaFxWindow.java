@@ -35,6 +35,13 @@ public abstract class AbstractJavaFxWindow implements BaseView {
         return mainWindow == this;
     }
 
+    /**
+     * Runs an action on the JavaFX thread, from any thread.
+     */
+    protected void runOnUiThread(Runnable action) {
+        threadInvoker.invokeLater(action);
+    }
+
     protected void init(AbstractJavaFxWindow controller, String layoutName) {
         init(controller, layoutName, true);
     }
