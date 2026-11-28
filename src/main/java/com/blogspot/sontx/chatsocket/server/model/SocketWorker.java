@@ -11,8 +11,11 @@ import com.blogspot.sontx.chatsocket.server.model.auth.Authenticator;
 import com.google.common.eventbus.Subscribe;
 import lombok.extern.log4j.Log4j;
 
+import javax.net.ssl.SSLException;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketException;
 import java.net.SocketTimeoutException;
 
 /**
@@ -178,7 +181,7 @@ public class SocketWorker extends BackgroundService implements Worker {
                 sendChatMessage(event.getForwardMessage());
                 result.setCode(ResponseCode.OK);
             } catch (Exception e) {
-                log.error("Error while forwarding chat message", e);
+                logSendFailure("Error while forwarding chat message", e);
                 result.setExtra("Friend's connection broken down.");
                 result.setCode(ResponseCode.Fail);
                 shutdownWorker();
@@ -209,9 +212,36 @@ public class SocketWorker extends BackgroundService implements Worker {
             objectTransmission.sendObject(obj);
         } catch (Exception e) {
             shutdownWorker();
-            log.error("Error while response to client", e);
+            logSendFailure("Error while response to client", e);
             throw e;
         }
+    }
+
+    /**
+     * Logs a failure to write to a client, without a stack trace when the cause is simply that
+     * the peer is gone: a user closing his window is normal, not an error worth a red trace.
+     */
+    private void logSendFailure(String message, Exception e) {
+        if (closing || peerIsGone(e)) {
+            log.debug(message + ": the client is no longer connected");
+        } else {
+            log.error(message, e);
+        }
+    }
+
+    /**
+     * Tells a transport failure caused by a disconnected peer from a genuine protocol error.
+     */
+    private static boolean peerIsGone(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SocketException
+                    || cause instanceof EOFException
+                    || cause instanceof SocketTimeoutException
+                    || cause instanceof SSLException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -232,7 +262,7 @@ public class SocketWorker extends BackgroundService implements Worker {
                 try {
                     response(result);
                 } catch (IOException e) {
-                    log.error("Error while broadcast account info changed to workers", e);
+                    logSendFailure("Error while broadcast account info changed to workers", e);
                     shutdownWorker();
                 }
             }
