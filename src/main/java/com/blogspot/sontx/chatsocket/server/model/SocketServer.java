@@ -53,17 +53,18 @@ public class SocketServer extends BackgroundService implements Server {
 
     private synchronized void shutdownServer() {
         if (alreadyShutdown) return;
+        alreadyShutdown = true;
 
         closing = true;
 
         log.debug("ServerSocket is stopped");
 
-        post(new ShutdownWorkerEvent(sessionId));
-        StreamUtils.tryCloseStream(serverSocket);
-
-        alreadyShutdown = true;
-
-        stop();
+        try {
+            post(new ShutdownWorkerEvent(sessionId));
+        } finally {
+            StreamUtils.tryCloseStream(serverSocket);
+            stop();
+        }
     }
 
     private void waitForConnections() throws IOException {
