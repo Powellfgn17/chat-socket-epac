@@ -92,8 +92,12 @@ public abstract class AbstractJavaFxWindow implements BaseView {
             stage.setOnCloseRequest(event -> {
                 if (listener != null)
                     listener.run();
-                if (isMainWindow())
-                    Platform.exit();
+                if (isMainWindow()) {
+                    // Exiting the toolkit from inside the close handler makes JavaFX throw
+                    // "Not on FX application thread" when it hides the stage right after, so the
+                    // exit is queued and the window closes first.
+                    Platform.runLater(Platform::exit);
+                }
             });
         });
     }
